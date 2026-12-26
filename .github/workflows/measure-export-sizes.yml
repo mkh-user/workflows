@@ -1,0 +1,70 @@
+name: Measure Pite Export Sizes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure minimal-2d single-file exports
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Pite
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/piteengine/pite/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check version and scaffold minimal-2d
+        run: |
+          pite --version
+          pite new minimal-2d --template minimal-2d --no-agent
+
+      - name: Export for linux, windows, macos and measure sizes
+        working-directory: minimal-2d
+        run: |
+          set -euo pipefail
+          {
+            echo "## Pite \`minimal-2d\` single-file export sizes"
+            echo ""
+            echo "Measured with \`$(pite --version)\` on \`ubuntu-latest\`."
+            echo ""
+            echo "| Platform | Artifact | Bytes | MB (10^6) | MiB (2^20) |"
+            echo "| :--- | :--- | ---: | ---: | ---: |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for platform in linux windows macos; do
+            echo "::group::Exporting ${platform}"
+            pite export "${platform}" --skip-python-check
+            echo "::endgroup::"
+          done
+
+          echo "=== dist/ contents ==="
+          ls -la dist/
+
+          python3 - <<'PY'
+          import os, pathlib
+          dist = pathlib.Path("dist")
+          rows = []
+          for p in sorted(dist.iterdir()):
+              if p.is_file():
+                  size = p.stat().st_size
+                  mb = size / 1_000_000
+                  mib = size / (1024 * 1024)
+                  name = p.name
+                  if "windows" in name or name.endswith(".exe"):
+                      plat = "windows"
+                  elif "macos" in name:
+                      plat = "macos"
+                  elif "linux" in name:
+                      plat = "linux"
+                  else:
+                      plat = "unknown"
+                  rows.append((plat, name, size, f"{mb:.2f}", f"{mib:.2f}"))
+                  print(f"{plat}: {name} = {size} bytes ({mb:.2f} MB / {mib:.2f} MiB)")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              for plat, name, size, mb, mib in rows:
+                  f.write(f"| {plat} | `{name}` | {size:,} | {mb} MB | {mib} MiB |\n")
+          PY
