@@ -52,29 +52,29 @@ jobs:
           done
 
           echo "=== dist/ contents ==="
-          ls -la dist/
+          ls -laR dist/
 
           python3 - <<'PY'
           import os, pathlib
           dist = pathlib.Path("dist")
           rows = []
-          for p in sorted(dist.iterdir()):
+          for p in sorted(dist.rglob("*")):
               if p.is_file():
                   size = p.stat().st_size
                   mb = size / 1_000_000
                   mib = size / (1024 * 1024)
-                  name = p.name
-                  if "windows" in name or name.endswith(".exe"):
+                  rel = str(p.relative_to(dist))
+                  if "windows" in rel or p.name.endswith(".exe"):
                       plat = "windows"
-                  elif "macos" in name:
+                  elif "macos" in rel:
                       plat = "macos"
-                  elif "linux" in name:
+                  elif "linux" in rel:
                       plat = "linux"
                   else:
                       plat = "unknown"
-                  rows.append((plat, name, size, f"{mb:.2f}", f"{mib:.2f}"))
-                  print(f"{plat}: {name} = {size} bytes ({mb:.2f} MB / {mib:.2f} MiB)")
+                  rows.append((plat, rel, size, f"{mb:.2f}", f"{mib:.2f}"))
+                  print(f"{plat}: {rel} = {size} bytes ({mb:.2f} MB / {mib:.2f} MiB)")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              for plat, name, size, mb, mib in rows:
-                  f.write(f"| {plat} | `{name}` | {size:,} | {mb} MB | {mib} MiB |\n")
+              for plat, rel, size, mb, mib in rows:
+                  f.write(f"| {plat} | `{rel}` | {size:,} | {mb} MB | {mib} MiB |\n")
           PY
